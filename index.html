@@ -57,6 +57,7 @@ tr:hover td{background:#f8fbff}
 .badge-enviada{background:#e3f0ff;color:#2e7dd1}
 .badge-aprovada{background:#e3f9e8;color:#27ae60}
 .badge-reprovada{background:#fde8e8;color:#e74c3c}
+.badge-inativa,.badge-cancelada{background:#eceff1;color:#90a4ae}
 /* FORMULÁRIOS */
 .form-card{background:#fff;border:none;border-radius:12px;padding:24px;margin-bottom:20px;box-shadow:0 2px 8px rgba(52,101,146,.1)}
 .form-card h3{color:#346592;margin-bottom:18px;font-size:1rem;font-weight:700;border-left:3px solid #ff6606;padding-left:10px}
@@ -218,8 +219,8 @@ td.td-aviso{color:#ff6606;font-weight:600}
       </div>
       <div class="tabela-wrap">
         <table>
-          <thead><tr><th>Últimas Propostas</th><th>Cliente</th><th>Valor</th><th>Status</th></tr></thead>
-          <tbody id="dash-tabela"><tr><td colspan="4" class="vazio">Carregando...</td></tr></tbody>
+          <thead><tr><th>Últimas Propostas</th><th>Cliente</th><th>Valor</th><th>Status</th><th>Mês</th></tr></thead>
+          <tbody id="dash-tabela"><tr><td colspan="5" class="vazio">Carregando...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -250,12 +251,15 @@ td.td-aviso{color:#ff6606;font-weight:600}
     <div class="secao" id="sec-propostas">
       <div class="barra-busca">
         <input type="text" placeholder="Buscar proposta..." id="busca-proposta" oninput="filtrarPropostas()">
+        <select id="filtro-mes-proposta" onchange="filtrarPropostas()" style="padding:8px 10px;border:1px solid #d5e0ea;border-radius:8px;max-width:150px"><option value="">Todos os meses</option></select>
+        <label style="display:flex;align-items:center;gap:6px;font-size:.85rem;color:#556;white-space:nowrap"><input type="checkbox" id="mostrar-inativas" onchange="filtrarPropostas()"> Mostrar inativas</label>
+        <button class="btn btn-secondary" onclick="relatorioMensalPropostas()" title="Baixar relatório do mês selecionado">📊 Relatório do mês</button>
         <button class="btn btn-primary" onclick="ir('nova-proposta')">+ Nova Proposta</button>
       </div>
       <div class="tabela-wrap">
         <table>
-          <thead><tr><th>Nº</th><th>Cliente</th><th>Sistema</th><th>Valor</th><th>Status</th><th>Data</th><th>Ações</th></tr></thead>
-          <tbody id="tabela-propostas"><tr><td colspan="7" class="vazio">Carregando...</td></tr></tbody>
+          <thead><tr><th>Nº</th><th>Cliente</th><th>Sistema</th><th>Valor</th><th>Status</th><th>Data</th><th>Mês</th><th>Ações</th></tr></thead>
+          <tbody id="tabela-propostas"><tr><td colspan="8" class="vazio">Carregando...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -1158,7 +1162,7 @@ function toast(msg, ok=true) {
 async function carregarDashboard() {
   const [r1, r2, r3, r4] = await Promise.all([
     db.from('clientes').select('id', {count:'exact'}),
-    db.from('propostas').select('id', {count:'exact'}),
+    db.from('propostas').select('id', {count:'exact'}).not('status','in','(inativa,cancelada)'),
     db.from('propostas').select('id', {count:'exact'}).eq('status','aprovada'),
     db.from('propostas').select('valor_final').eq('status','aprovada'),
   ]);
@@ -1168,7 +1172,7 @@ async function carregarDashboard() {
   const total = (r4.data||[]).reduce((s,p) => s + (p.valor_final||0), 0);
   document.getElementById('dash-valor').textContent = total.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:0});
 
-  const { data: ults } = await db.from('propostas').select('numero,valor_final,status,criado_em,clientes(nome)').order('criado_em',{ascending:false}).limit(8);
+  const { data: ults } = await db.from('propostas').select('numero,valor_final,status,criado_em,clientes(nome)').not('status','in','(inativa,cancelada)').order('criado_em',{ascending:false}).limit(8);
   const tb = document.getElementById('dash-tabela');
   if (!ults || !ults.length) { tb.innerHTML = '<tr><td colspan="4" class="vazio">Nenhuma proposta ainda</td></tr>'; return; }
   tb.innerHTML = ults.map(p => `
@@ -1177,6 +1181,7 @@ async function carregarDashboard() {
       <td>${p.clientes?.nome||'-'}</td>
       <td>R$ ${(p.valor_final||0).toLocaleString('pt-BR',{minimumFractionDigits:2})}</td>
       <td><span class="badge badge-${p.status}">${p.status}</span></td>
+      <td>${mesLabel(p.criado_em)}</td>
     </tr>`).join('');
 }
 
@@ -1456,20 +1461,51 @@ let todasPropostas = [];
 async function carregarPropostas() {
   const { data } = await db.from('propostas').select('*,clientes(nome)').order('criado_em',{ascending:false});
   todasPropostas = data || [];
-  renderPropostas(todasPropostas);
+  popularMesesPropostas();
+  filtrarPropostas();
+}
+
+const MESES_ABR = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+function mesChave(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+}
+function mesLabel(iso) {
+  const k = mesChave(iso);
+  if (!k) return '-';
+  const [a,m] = k.split('-');
+  return MESES_ABR[parseInt(m,10)-1] + '/' + a;
+}
+function dataAprovacao(p) {
+  return (p.status === 'aprovada' && p.atualizado_em) ? new Date(p.atualizado_em).toLocaleDateString('pt-BR') : '';
+}
+function propostaInativa(p) { return p.status === 'inativa' || p.status === 'cancelada'; }
+
+function popularMesesPropostas() {
+  const sel = document.getElementById('filtro-mes-proposta');
+  if (!sel) return;
+  const atual = sel.value;
+  const chaves = [...new Set(todasPropostas.map(p => mesChave(p.criado_em)).filter(Boolean))].sort().reverse();
+  sel.innerHTML = '<option value="">Todos os meses</option>' + chaves.map(k => {
+    const [a,m] = k.split('-');
+    return `<option value="${k}">${MESES_ABR[parseInt(m,10)-1]}/${a}</option>`;
+  }).join('');
+  if (chaves.includes(atual)) sel.value = atual;
 }
 
 function renderPropostas(lista) {
   const tb = document.getElementById('tabela-propostas');
-  if (!lista.length) { tb.innerHTML = '<tr><td colspan="7" class="vazio"><div class="ic">📄</div>Nenhuma proposta ainda</td></tr>'; return; }
+  if (!lista.length) { tb.innerHTML = '<tr><td colspan="8" class="vazio"><div class="ic">📄</div>Nenhuma proposta encontrada</td></tr>'; return; }
   tb.innerHTML = lista.map(p => `
-    <tr>
+    <tr${propostaInativa(p) ? ' style="opacity:.55"' : ''}>
       <td>${p.numero||'-'}</td>
       <td>${p.clientes?.nome||'-'}</td>
       <td>${p.potencia_kwp ? p.potencia_kwp.toFixed(2)+' kWp' : '-'}</td>
       <td>R$ ${(p.valor_final||0).toLocaleString('pt-BR',{minimumFractionDigits:2})}</td>
       <td><span class="badge badge-${p.status}">${p.status}</span></td>
-      <td>${new Date(p.criado_em).toLocaleDateString('pt-BR')}</td>
+      <td>${new Date(p.criado_em).toLocaleDateString('pt-BR')}${dataAprovacao(p) ? `<br><small style="color:#27ae60">aprovada em ${dataAprovacao(p)}</small>` : ''}</td>
+      <td>${mesLabel(p.criado_em)}</td>
       <td>
         <button class="btn btn-primary btn-sm" onclick="gerarProposta('${p.id}')" title="Gerar PDF">📄 PDF</button>
         ${p.clientes?.telefone ? `<button class="btn btn-sm" style="background:#25d366;color:#fff" onclick="enviarWhatsApp('${p.id}')" title="WhatsApp">💬</button>` : ''}
@@ -1481,6 +1517,9 @@ function renderPropostas(lista) {
           <option value="reprovada">Reprovada</option>
           <option value="cancelada">Cancelada</option>
         </select>
+        ${propostaInativa(p)
+          ? `<button class="btn btn-secondary btn-sm" onclick="mudarStatus('${p.id}','rascunho')" title="Reativar">♻️</button>`
+          : `<button class="btn btn-secondary btn-sm" onclick="mudarStatus('${p.id}','inativa')" title="Inativar (some da lista e do Dashboard)">🚫</button>`}
         <button class="btn btn-danger btn-sm" onclick="excluirProposta('${p.id}')">🗑️</button>
       </td>
     </tr>`).join('');
@@ -1488,10 +1527,54 @@ function renderPropostas(lista) {
 
 function filtrarPropostas() {
   const q = document.getElementById('busca-proposta').value.toLowerCase();
+  const mes = document.getElementById('filtro-mes-proposta').value;
+  const mostrarInativas = document.getElementById('mostrar-inativas').checked;
   renderPropostas(todasPropostas.filter(p =>
-    (p.numero||'').toLowerCase().includes(q) ||
-    (p.clientes?.nome||'').toLowerCase().includes(q)
+    (mostrarInativas || !propostaInativa(p)) &&
+    (!mes || mesChave(p.criado_em) === mes) &&
+    ((p.numero||'').toLowerCase().includes(q) ||
+     (p.clientes?.nome||'').toLowerCase().includes(q))
   ));
+}
+
+// Relatório mensal (Excel) — mês da criação da proposta; inclui todas, ativas e inativas
+function relatorioMensalPropostas() {
+  const mes = document.getElementById('filtro-mes-proposta').value;
+  if (!mes) { toast('Escolha um mês no filtro primeiro'); return; }
+  const lista = todasPropostas.filter(p => mesChave(p.criado_em) === mes)
+    .sort((a,b) => new Date(a.criado_em) - new Date(b.criado_em));
+  const [a,m] = mes.split('-');
+  const rotulo = MESES_ABR[parseInt(m,10)-1] + '/' + a;
+  const soma = ls => ls.reduce((s,p) => s + (p.valor_final||0), 0);
+  const por = st => lista.filter(p => p.status === st);
+  const inativas = lista.filter(propostaInativa);
+  const aprov = por('aprovada');
+  const aprovadasNoMes = todasPropostas.filter(p => p.status === 'aprovada' && p.atualizado_em && mesChave(p.atualizado_em) === mes);
+  const resumo = [
+    ['Relatório de propostas — ' + rotulo],
+    [],
+    ['Propostas criadas', lista.length],
+    ['Aprovadas', aprov.length],
+    ['Enviadas (em aberto)', por('enviada').length],
+    ['Rascunhos', por('rascunho').length],
+    ['Reprovadas', por('reprovada').length],
+    ['Inativas/canceladas', inativas.length],
+    [],
+    ['Valor total das criadas (R$)', soma(lista)],
+    ['Valor aprovado (R$)', soma(aprov)],
+    ['Taxa de aprovação', lista.length ? aprov.length / lista.length : 0],
+    [],
+    ['Aprovadas com data de aprovação neste mês (de qualquer mês de criação)', aprovadasNoMes.length],
+    ['Valor dessas aprovações (R$)', soma(aprovadasNoMes)],
+  ];
+  const detalhe = [['Nº','Cliente','Sistema (kWp)','Valor (R$)','Status','Data de criação','Data de aprovação']].concat(
+    lista.map(p => [p.numero||'', p.clientes?.nome||'', p.potencia_kwp||'', p.valor_final||0, p.status, new Date(p.criado_em).toLocaleDateString('pt-BR'), dataAprovacao(p)])
+  );
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumo), 'Resumo');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(detalhe), 'Propostas');
+  XLSX.writeFile(wb, `Propostas_${a}-${m}.xlsx`);
+  toast('Relatório gerado!');
 }
 
 // ============================================================
@@ -1614,8 +1697,13 @@ Qualquer dúvida, estamos à disposição!
 
 async function mudarStatus(id, status) {
   if (!status) return;
-  await db.from('propostas').update({status, atualizado_em: new Date().toISOString()}).eq('id', id);
-  toast('Status atualizado!');
+  let { error } = await db.from('propostas').update({status, atualizado_em: new Date().toISOString()}).eq('id', id);
+  if (error && status === 'inativa') {
+    // se o banco não aceitar "inativa", usa "cancelada" (também conta como inativa)
+    ({ error } = await db.from('propostas').update({status: 'cancelada', atualizado_em: new Date().toISOString()}).eq('id', id));
+  }
+  if (error) { toast('Erro ao atualizar: ' + error.message); return; }
+  toast(status === 'inativa' ? 'Proposta inativada' : 'Status atualizado!');
   carregarPropostas();
   carregarDashboard();
 }
