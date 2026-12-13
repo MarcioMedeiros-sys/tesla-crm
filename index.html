@@ -188,6 +188,10 @@ td.td-aviso{color:#ff6606;font-weight:600}
       <svg class="nav-ic" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
       Simulador
     </a>
+    <a onclick="ir('os')" id="nav-os">
+      <svg class="nav-ic" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+      Ordens de Serviço
+    </a>
     <a onclick="ir('campanha')" id="nav-campanha">
       <svg class="nav-ic" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       Campanha WA
@@ -508,6 +512,37 @@ td.td-aviso{color:#ff6606;font-weight:600}
       </div>
     </div>
 
+    <!-- ORDENS DE SERVIÇO -->
+    <div class="secao" id="sec-os">
+      <div class="barra-busca">
+        <input type="text" placeholder="Buscar cliente, cidade..." id="os-busca" oninput="renderOS()">
+        <select id="os-f-status" onchange="renderOS()" style="max-width:190px">
+          <option value="">Todos os status</option>
+          <option value="fila">Fila de agendamento (pagas)</option>
+          <option value="orcamento">Orçamento</option>
+          <option value="aprovada">Aprovada</option>
+          <option value="agendada">Agendada</option>
+          <option value="executada">Executada</option>
+          <option value="cancelada">Cancelada</option>
+        </select>
+        <select id="os-f-cidade" onchange="renderOS()" style="max-width:170px"><option value="">Todas as cidades</option></select>
+        <button class="btn btn-primary" onclick="abrirModalOS()">+ Nova OS</button>
+        <button class="btn btn-secondary" onclick="abrirModalOSConfig()">⚙️ Preços</button>
+      </div>
+
+      <div class="tabela-wrap" style="margin-bottom:18px">
+        <table>
+          <thead><tr><th>Nº</th><th>Cliente</th><th>Cidade</th><th>Tipo</th><th>Valor</th><th>Status</th><th>Pago</th><th>Agendada</th><th>Próx. manutenção</th><th>Ações</th></tr></thead>
+          <tbody id="os-tabela"><tr><td colspan="10" class="vazio">Carregando...</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="tabela-wrap">
+        <div style="padding:14px 16px;font-weight:700">📅 Manutenções a vencer (próximos 60 dias) — por cidade</div>
+        <div id="os-vencer" style="padding:0 16px 16px"></div>
+      </div>
+    </div>
+
     <!-- CAMPANHA WHATSAPP -->
     <div class="secao" id="sec-campanha">
 
@@ -641,6 +676,67 @@ td.td-aviso{color:#ff6606;font-weight:600}
     <div class="modal-btns">
       <button class="btn btn-secondary" onclick="fecharModal('modal-cliente')">Cancelar</button>
       <button class="btn btn-primary" onclick="salvarCliente()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL ORDEM DE SERVIÇO -->
+<div class="modal-bg" id="modal-os">
+  <div class="modal" style="max-width:680px;max-height:92vh;overflow:auto">
+    <h3>🛠️ Ordem de Serviço <span id="os-numero" style="color:#888;font-size:.85rem"></span></h3>
+    <input type="hidden" id="os-id">
+    <div class="form-grid">
+      <div class="form-group" style="grid-column:1/-1"><label>Cliente *</label><select id="os-cliente" onchange="osClienteMudou()"></select></div>
+      <div class="form-group"><label>Tipo de serviço</label>
+        <select id="os-tipo" onchange="osTipoMudou()">
+          <option value="manut_simples">Manutenção simples</option>
+          <option value="manut_completa">Manutenção completa</option>
+          <option value="titularidade">Troca de titularidade</option>
+          <option value="rateio">Rateio de créditos</option>
+          <option value="corretiva">Corretiva</option>
+        </select></div>
+      <div class="form-group"><label>Status</label>
+        <select id="os-status">
+          <option value="orcamento">Orçamento</option><option value="aprovada">Aprovada</option>
+          <option value="agendada">Agendada</option><option value="executada">Executada</option>
+          <option value="cancelada">Cancelada</option>
+        </select></div>
+      <div class="form-group"><label>Qtd módulos</label><input type="number" id="os-qtd-mod" min="0" oninput="osCalc()"></div>
+      <div class="form-group"><label>Qtd inversores</label><input type="number" id="os-qtd-inv" min="0" oninput="osCalc()"></div>
+      <div class="form-group"><label>Fora da cidade base?</label>
+        <select id="os-fora" onchange="osCalc()"><option value="0">Não (Mossoró)</option><option value="1">Sim (cobra km)</option></select></div>
+      <div class="form-group"><label>Distância só de ida (km)</label><input type="number" id="os-km" min="0" step="0.1" oninput="osCalc()"></div>
+      <div class="form-group"><label>Valor ajustado (opcional)</label><input type="number" id="os-manual" min="0" step="0.01" oninput="osCalc()" placeholder="Em branco = calculado"></div>
+      <div class="form-group"><label>Valor final (R$)</label><input type="text" id="os-valor" readonly style="font-weight:700"></div>
+      <div class="form-group" style="grid-column:1/-1"><div id="os-detalhe" style="font-size:.8rem;color:#666"></div><div id="os-aviso" style="font-size:.82rem;color:#c0392b;font-weight:600"></div></div>
+      <div class="form-group"><label>Cliente já pagou?</label><select id="os-pago"><option value="0">Não</option><option value="1">Sim</option></select></div>
+      <div class="form-group"><label>Data do pagamento</label><input type="date" id="os-data-pag"></div>
+      <div class="form-group"><label>Data agendada</label><input type="date" id="os-data-ag"></div>
+      <div class="form-group"><label>Data de execução</label><input type="date" id="os-data-exec"></div>
+      <div class="form-group"><label>Periodicidade</label>
+        <select id="os-period"><option value="">Avulsa</option><option value="6">A cada 6 meses</option><option value="12">A cada 12 meses</option></select></div>
+      <div class="form-group"><label>Próxima manutenção</label><input type="date" id="os-prox"></div>
+      <div class="form-group" style="grid-column:1/-1"><label>Escopo INCLUSO (sai no orçamento)</label><textarea id="os-incluso" rows="4"></textarea></div>
+      <div class="form-group" style="grid-column:1/-1"><label>Escopo NÃO incluso</label><textarea id="os-excluso" rows="3"></textarea></div>
+      <div class="form-group" style="grid-column:1/-1"><label>Observações</label><textarea id="os-obs" rows="2"></textarea></div>
+    </div>
+    <div class="modal-btns">
+      <button class="btn btn-secondary" onclick="fecharModal('modal-os')">Cancelar</button>
+      <button class="btn btn-secondary" onclick="imprimirOS()">🖨️ Orçamento</button>
+      <button class="btn btn-primary" onclick="salvarOS()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL PREÇOS DA OS -->
+<div class="modal-bg" id="modal-os-config">
+  <div class="modal" style="max-width:520px">
+    <h3>⚙️ Preços das Ordens de Serviço</h3>
+    <div class="form-grid" id="os-config-campos"></div>
+    <div style="font-size:.78rem;color:#666;margin:6px 0">Completa e titularidade em 0 = ainda não definido (a OS avisa).</div>
+    <div class="modal-btns">
+      <button class="btn btn-secondary" onclick="fecharModal('modal-os-config')">Cancelar</button>
+      <button class="btn btn-primary" onclick="salvarOSConfig()">Salvar</button>
     </div>
   </div>
 </div>
@@ -1133,7 +1229,7 @@ async function init() {
 // NAVEGAÇÃO
 // ============================================================
 let secaoAtual = 'dashboard';
-const titulos = {dashboard:'Dashboard',clientes:'Clientes',propostas:'Propostas','nova-proposta':'Nova Proposta',equipamentos:'Equipamentos',kits:'📦 Kits Prontos',simulador:'⚡ Simulador de String',campanha:'💬 Campanha WhatsApp'};
+const titulos = {dashboard:'Dashboard',clientes:'Clientes',propostas:'Propostas','nova-proposta':'Nova Proposta',equipamentos:'Equipamentos',kits:'📦 Kits Prontos',simulador:'⚡ Simulador de String',campanha:'💬 Campanha WhatsApp',os:'🛠️ Ordens de Serviço'};
 
 function ir(sec) {
   document.querySelectorAll('.secao').forEach(s => s.classList.remove('ativa'));
@@ -1142,6 +1238,7 @@ function ir(sec) {
   document.getElementById('nav-' + sec).classList.add('ativo');
   document.getElementById('titulo-secao').textContent = titulos[sec];
   secaoAtual = sec;
+  if (sec === 'os' && typeof carregarOS === 'function') carregarOS();
 }
 
 // ============================================================
@@ -3368,6 +3465,250 @@ const _origPopularSelectsEquip = typeof popularSelectsEquip === 'function' ? pop
 function simInit() {
   if (equipData && equipData.length > 0) simPopularSelects();
 }
+
+// ============================================================
+// ORDENS DE SERVIÇO
+// ============================================================
+const OS_TIPOS = {manut_simples:'Manutenção simples',manut_completa:'Manutenção completa',titularidade:'Troca de titularidade',rateio:'Rateio de créditos',corretiva:'Corretiva'};
+const OS_STATUS = {orcamento:'Orçamento',aprovada:'Aprovada',agendada:'Agendada',executada:'Executada',cancelada:'Cancelada'};
+const OS_ESCOPO = {
+  manut_simples:{inc:'Inspeção visual da usina; reaperto de conexões e verificação dos conectores; verificação do inversor, proteções e aterramento; limpeza simples dos módulos; relatório simplificado.',exc:'Substituição de peças e equipamentos; correção de falhas; termografia; laudo técnico; lavagem completa.'},
+  manut_completa:{inc:'Todas as verificações da manutenção simples, mais: termografia dos pontos críticos, medições elétricas (aterramento, strings), relatório técnico completo com fotos e conclusões.',exc:'Substituição de peças e equipamentos; correções que dependam de material.'},
+  titularidade:{inc:'Processo de troca de titularidade da usina junto à distribuidora.',exc:'Taxas da distribuidora; adequações exigidas na instalação.'},
+  rateio:{inc:'Configuração e solicitação do rateio de créditos junto à distribuidora.',exc:'Taxas da distribuidora.'},
+  corretiva:{inc:'Diagnóstico e correção da falha informada pelo cliente.',exc:'Peças e equipamentos novos, quando necessários, serão orçados à parte.'}
+};
+let osLista = [];
+let osConfig = {preco_modulo:40,preco_inversor:200,preco_rateio:250,preco_completa:0,preco_titularidade:0,valor_km:2.5,preco_minimo:500,diaria_equipe:250};
+const OS_CONFIG_ROTULOS = {preco_modulo:'Simples: R$ por módulo',preco_inversor:'Simples: R$ por inversor',preco_rateio:'Rateio (R$)',preco_completa:'Manutenção completa (R$)',preco_titularidade:'Titularidade (R$)',valor_km:'R$ por km (ida e volta)',preco_minimo:'Preço mínimo por visita (R$)',diaria_equipe:'Custo da equipe por dia (referência)'};
+
+function osEsc(t){return String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function osMoeda(v){return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+function osData(d){return d?d.split('-').reverse().join('/'):'—';}
+function osCliente(id){return (typeof todosClientes!=='undefined'?todosClientes:[]).find(c=>String(c.id)===String(id))||{};}
+
+async function carregarOS() {
+  const [cfg, os] = await Promise.all([
+    db.from('os_config').select('chave,valor'),
+    db.from('ordens_servico').select('*').order('numero',{ascending:false})
+  ]);
+  if (os.error) {
+    document.getElementById('os-tabela').innerHTML = '<tr><td colspan="10" class="vazio">As tabelas de OS ainda não existem. Rode o script os_tabelas.sql no Supabase.</td></tr>';
+    return;
+  }
+  (cfg.data||[]).forEach(r => osConfig[r.chave] = Number(r.valor));
+  osLista = os.data || [];
+  const cidades = [...new Set((todosClientes||[]).map(c=>(c.cidade||'').trim()).filter(Boolean))].sort();
+  const sel = document.getElementById('os-f-cidade'); const atual = sel.value;
+  sel.innerHTML = '<option value="">Todas as cidades</option>' + cidades.map(c=>`<option>${osEsc(c)}</option>`).join('');
+  sel.value = atual;
+  renderOS();
+}
+
+function renderOS() {
+  const q = (document.getElementById('os-busca').value||'').toLowerCase();
+  const fs = document.getElementById('os-f-status').value;
+  const fc = document.getElementById('os-f-cidade').value;
+  let lista = osLista.filter(o => {
+    const c = osCliente(o.cliente_id);
+    if (q && !((c.nome||'').toLowerCase().includes(q) || (c.cidade||'').toLowerCase().includes(q))) return false;
+    if (fc && (c.cidade||'').trim() !== fc) return false;
+    if (fs === 'fila') return o.pago && ['aprovada','agendada'].includes(o.status);
+    if (fs && o.status !== fs) return false;
+    return true;
+  });
+  if (fs === 'fila') lista.sort((a,b)=>(a.data_pagamento||'9999').localeCompare(b.data_pagamento||'9999'));
+  const tb = document.getElementById('os-tabela');
+  if (!lista.length) tb.innerHTML = '<tr><td colspan="10" class="vazio">Nenhuma ordem de serviço</td></tr>';
+  else tb.innerHTML = lista.map(o => {
+    const c = osCliente(o.cliente_id);
+    return `<tr>
+      <td>#${o.numero}</td>
+      <td><strong>${osEsc(c.nome||'(cliente removido)')}</strong></td>
+      <td>${osEsc(c.cidade||'-')}</td>
+      <td>${osEsc(OS_TIPOS[o.tipo]||o.tipo)}</td>
+      <td>${osMoeda(o.valor_final)}</td>
+      <td>${osEsc(OS_STATUS[o.status]||o.status)}</td>
+      <td>${o.pago?'✅':'—'}</td>
+      <td>${osData(o.data_agendada)}</td>
+      <td>${o.periodicidade_meses?osData(o.proxima_manutencao):'avulsa'}</td>
+      <td>
+        <button class="btn btn-secondary btn-sm" onclick="abrirModalOS('${o.id}')">✏️</button>
+        <button class="btn btn-danger btn-sm" onclick="excluirOS('${o.id}')">🗑️</button>
+      </td></tr>`;
+  }).join('');
+  renderOSVencer();
+}
+
+function renderOSVencer() {
+  const hoje = new Date(); const limite = new Date(); limite.setDate(limite.getDate()+60);
+  const iso = d => d.toISOString().slice(0,10);
+  // só a manutenção mais recente de cada cliente
+  const ultima = {};
+  osLista.filter(o=>o.status==='executada'&&o.periodicidade_meses&&o.proxima_manutencao).forEach(o=>{
+    const k=String(o.cliente_id); if(!ultima[k]||o.proxima_manutencao>ultima[k].proxima_manutencao) ultima[k]=o;
+  });
+  const venc = Object.values(ultima).filter(o=>o.proxima_manutencao<=iso(limite)).sort((a,b)=>a.proxima_manutencao.localeCompare(b.proxima_manutencao));
+  const div = document.getElementById('os-vencer');
+  if (!venc.length) { div.innerHTML = '<div style="color:#888;padding:8px 0">Nenhuma manutenção a vencer nos próximos 60 dias.</div>'; return; }
+  const porCidade = {};
+  venc.forEach(o=>{const c=osCliente(o.cliente_id);const k=(c.cidade||'Sem cidade').trim();(porCidade[k]=porCidade[k]||[]).push({o,c});});
+  div.innerHTML = Object.entries(porCidade).sort((a,b)=>b[1].length-a[1].length).map(([cid,arr])=>`
+    <div style="margin:10px 0 4px;font-weight:700">📍 ${osEsc(cid)} — ${arr.length} cliente${arr.length>1?'s':''}</div>
+    ${arr.map(({o,c})=>{
+      const tel=(c.telefone||'').replace(/\D/g,'');
+      const atrasada=o.proxima_manutencao<iso(hoje);
+      return `<div style="display:flex;gap:10px;align-items:center;padding:4px 0;font-size:.88rem">
+        <span style="min-width:90px;color:${atrasada?'#c0392b':'#444'};font-weight:${atrasada?700:400}">${osData(o.proxima_manutencao)}${atrasada?' ⚠️':''}</span>
+        <span style="flex:1">${osEsc(c.nome||'')}</span>
+        <span style="color:#666">${osEsc(c.telefone||'')}</span>
+        ${tel?`<a class="btn btn-sm" target="_blank" href="https://wa.me/55${tel}" style="background:#25d366;color:#fff">WhatsApp</a>`:''}
+      </div>`;}).join('')}`).join('');
+}
+
+function abrirModalOS(id=null) {
+  const o = id ? osLista.find(x=>x.id===id) : null;
+  const sel = document.getElementById('os-cliente');
+  sel.innerHTML = '<option value="">Selecione...</option>' + [...(todosClientes||[])].sort((a,b)=>(a.nome||'').localeCompare(b.nome||'')).map(c=>`<option value="${c.id}">${osEsc(c.nome)}${c.cidade?' — '+osEsc(c.cidade):''}</option>`).join('');
+  const set = (k,v)=>document.getElementById(k).value = v==null?'':v;
+  set('os-id', o?o.id:''); set('os-cliente', o?o.cliente_id:'');
+  set('os-tipo', o?o.tipo:'manut_simples'); set('os-status', o?o.status:'orcamento');
+  set('os-qtd-mod', o?o.qtd_modulos:''); set('os-qtd-inv', o?o.qtd_inversores:'');
+  set('os-fora', o&&o.fora_cidade?'1':'0'); set('os-km', o?o.km_ida:''); set('os-manual', o?o.valor_manual:'');
+  set('os-pago', o&&o.pago?'1':'0'); set('os-data-pag', o?o.data_pagamento:''); set('os-data-ag', o?o.data_agendada:''); set('os-data-exec', o?o.data_execucao:'');
+  set('os-period', o?o.periodicidade_meses:''); set('os-prox', o?o.proxima_manutencao:'');
+  set('os-incluso', o?o.escopo_incluso:''); set('os-excluso', o?o.escopo_excluso:''); set('os-obs', o?o.observacoes:'');
+  document.getElementById('os-numero').textContent = o ? '#'+o.numero : '(nova)';
+  if (!o) osTipoMudou(true);
+  osCalc();
+  document.getElementById('modal-os').classList.add('aberto');
+}
+
+function osClienteMudou() {
+  const c = osCliente(document.getElementById('os-cliente').value);
+  if (c.qtd_modulos) document.getElementById('os-qtd-mod').value = c.qtd_modulos;
+  if (c.qtd_inversores) document.getElementById('os-qtd-inv').value = c.qtd_inversores;
+  const fora = c.cidade && !/mossor/i.test(c.cidade.normalize('NFD').replace(/[̀-ͯ]/g,''));
+  document.getElementById('os-fora').value = fora ? '1' : '0';
+  osCalc();
+}
+
+function osTipoMudou(forcar) {
+  const t = document.getElementById('os-tipo').value;
+  const e = OS_ESCOPO[t]||{inc:'',exc:''};
+  const inc = document.getElementById('os-incluso'), exc = document.getElementById('os-excluso');
+  const padroes = Object.values(OS_ESCOPO);
+  if (forcar===true || !inc.value || padroes.some(p=>p.inc===inc.value)) inc.value = e.inc;
+  if (forcar===true || !exc.value || padroes.some(p=>p.exc===exc.value)) exc.value = e.exc;
+  osCalc();
+}
+
+function osCalcular() {
+  const g = k => document.getElementById(k).value;
+  const tipo = g('os-tipo'), mod = parseInt(g('os-qtd-mod'))||0, inv = parseInt(g('os-qtd-inv'))||0;
+  let base = 0, aviso = '', det = [];
+  if (tipo==='manut_simples') { base = mod*osConfig.preco_modulo + inv*osConfig.preco_inversor; det.push(`${mod} módulos × ${osMoeda(osConfig.preco_modulo)} + ${inv} inversor(es) × ${osMoeda(osConfig.preco_inversor)}`); }
+  else if (tipo==='manut_completa') { base = osConfig.preco_completa; if(!base) aviso='Preço da manutenção completa ainda não definido (⚙️ Preços).'; }
+  else if (tipo==='titularidade') { base = osConfig.preco_titularidade; if(!base) aviso='Preço da titularidade ainda não definido (⚙️ Preços).'; }
+  else if (tipo==='rateio') base = osConfig.preco_rateio;
+  else if (tipo==='corretiva') { base = 0; det.push('Corretiva: informe o valor ajustado'); }
+  const fora = g('os-fora')==='1', km = parseFloat(g('os-km'))||0;
+  const desloc = fora ? km*2*osConfig.valor_km : 0;
+  if (fora) det.push(`deslocamento: ${km} km × 2 (ida e volta) × ${osMoeda(osConfig.valor_km)} = ${osMoeda(desloc)}`);
+  const calculado = base + desloc;
+  const manualTxt = g('os-manual');
+  const manual = manualTxt===''?null:parseFloat(manualTxt);
+  let final = manual!=null ? manual : calculado;
+  const visita = ['manut_simples','manut_completa','corretiva'].includes(tipo);
+  if (visita && final < osConfig.preco_minimo) { det.push(`aplicado o mínimo por visita de ${osMoeda(osConfig.preco_minimo)}`); final = osConfig.preco_minimo; }
+  if (tipo==='corretiva' && manual==null) aviso='Informe o valor ajustado da corretiva (o mínimo foi aplicado).';
+  return {base,desloc,calculado,manual,final,aviso,det};
+}
+function osCalc() {
+  const r = osCalcular();
+  document.getElementById('os-valor').value = osMoeda(r.final);
+  document.getElementById('os-detalhe').textContent = r.det.join(' · ');
+  document.getElementById('os-aviso').textContent = r.aviso;
+}
+
+function osAddMeses(dataIso, m) {
+  const d = new Date(dataIso+'T12:00:00'); d.setMonth(d.getMonth()+parseInt(m)); return d.toISOString().slice(0,10);
+}
+
+async function salvarOS() {
+  const g = k => document.getElementById(k).value;
+  if (!g('os-cliente')) { toast('Selecione o cliente!', false); return; }
+  const r = osCalcular();
+  const status = g('os-status');
+  if (status==='agendada' && g('os-pago')!=='1' && !confirm('O cliente ainda não pagou. Agendar mesmo assim?')) return;
+  const period = g('os-period') ? parseInt(g('os-period')) : null;
+  let prox = g('os-prox') || null;
+  if (status==='executada' && period && g('os-data-exec') && !prox) prox = osAddMeses(g('os-data-exec'), period);
+  const dados = {
+    cliente_id: g('os-cliente'), tipo: g('os-tipo'), status,
+    pago: g('os-pago')==='1', data_pagamento: g('os-data-pag')||null,
+    data_agendada: g('os-data-ag')||null, data_execucao: g('os-data-exec')||null,
+    qtd_modulos: parseInt(g('os-qtd-mod'))||null, qtd_inversores: parseInt(g('os-qtd-inv'))||null,
+    fora_cidade: g('os-fora')==='1', km_ida: parseFloat(g('os-km'))||null,
+    valor_calculado: r.calculado, valor_manual: r.manual, valor_final: r.final,
+    escopo_incluso: g('os-incluso'), escopo_excluso: g('os-excluso'),
+    periodicidade_meses: period, proxima_manutencao: prox,
+    observacoes: g('os-obs'), atualizado_em: new Date().toISOString()
+  };
+  const id = g('os-id');
+  const res = id ? await db.from('ordens_servico').update(dados).eq('id',id) : await db.from('ordens_servico').insert(dados);
+  if (res.error) { toast('Erro ao salvar: '+res.error.message, false); return; }
+  toast('OS salva!'); fecharModal('modal-os'); carregarOS();
+}
+
+async function excluirOS(id) {
+  if (!confirm('Excluir esta ordem de serviço?')) return;
+  await db.from('ordens_servico').delete().eq('id',id);
+  carregarOS();
+}
+
+function abrirModalOSConfig() {
+  document.getElementById('os-config-campos').innerHTML = Object.keys(OS_CONFIG_ROTULOS).map(k=>
+    `<div class="form-group"><label>${OS_CONFIG_ROTULOS[k]}</label><input type="number" step="0.01" min="0" id="osc-${k}" value="${osConfig[k]}"></div>`).join('');
+  document.getElementById('modal-os-config').classList.add('aberto');
+}
+async function salvarOSConfig() {
+  const linhas = Object.keys(OS_CONFIG_ROTULOS).map(k=>({chave:k,valor:parseFloat(document.getElementById('osc-'+k).value)||0,descricao:OS_CONFIG_ROTULOS[k]}));
+  const { error } = await db.from('os_config').upsert(linhas);
+  if (error) { toast('Erro: '+error.message, false); return; }
+  linhas.forEach(l=>osConfig[l.chave]=l.valor);
+  toast('Preços salvos!'); fecharModal('modal-os-config'); osCalc();
+}
+
+function imprimirOS() {
+  const g = k => document.getElementById(k).value;
+  const c = osCliente(g('os-cliente'));
+  if (!c.nome) { toast('Selecione o cliente!', false); return; }
+  const r = osCalcular();
+  const lista = t => osEsc(t).split('\n').filter(x=>x.trim()).map(x=>`<li>${x}</li>`).join('') || '<li>—</li>';
+  const per = g('os-period') ? `A cada ${g('os-period')} meses` : 'Avulsa';
+  const w = window.open('', '_blank');
+  w.document.write(`<html><head><meta charset="utf-8"><title>Orçamento de serviço</title>
+  <style>body{font-family:Arial,sans-serif;max-width:780px;margin:30px auto;color:#222;padding:0 18px}
+  h1{color:#1a3a5c;border-bottom:3px solid #ff6606;padding-bottom:8px;font-size:22px}
+  h2{font-size:15px;color:#1a3a5c;margin:18px 0 6px} td{padding:5px 8px;border-bottom:1px solid #ddd;font-size:14px}
+  .tot{font-size:20px;font-weight:700;color:#ff6606} .nota{font-size:12px;color:#555;margin-top:20px}
+  ul{margin:4px 0 0 18px;font-size:14px}</style></head><body>
+  <h1>Tesla Energia Solar — Orçamento de serviço</h1>
+  <table width="100%"><tr><td><b>Cliente</b></td><td>${osEsc(c.nome)}</td></tr>
+  <tr><td><b>Cidade</b></td><td>${osEsc(c.cidade||'')}</td></tr>
+  <tr><td><b>UC</b></td><td>${osEsc(c.uc_geradora||'')}</td></tr>
+  <tr><td><b>Serviço</b></td><td>${osEsc(OS_TIPOS[g('os-tipo')])}</td></tr>
+  <tr><td><b>Sistema</b></td><td>${osEsc(g('os-qtd-mod')||'—')} módulos · ${osEsc(g('os-qtd-inv')||'—')} inversor(es)</td></tr>
+  <tr><td><b>Periodicidade</b></td><td>${osEsc(per)}</td></tr>
+  <tr><td><b>Valor</b></td><td class="tot">${osMoeda(r.final)}</td></tr></table>
+  <h2>O que está incluso</h2><ul>${lista(g('os-incluso'))}</ul>
+  <h2>O que NÃO está incluso</h2><ul>${lista(g('os-excluso'))}</ul>
+  <p class="nota">O pagamento é realizado antes da execução do serviço. O agendamento segue a ordem de confirmação do pagamento.</p>
+  <script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+
 </script>
 </body>
 </html>
