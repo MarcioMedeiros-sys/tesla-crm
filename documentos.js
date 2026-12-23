@@ -148,6 +148,23 @@ async function carregar(id){
  return {p,c,end,mod:p.mod||{},inv:p.inv||{}};
 }
 
+// direto do cadastro do cliente, sem proposta
+const endereco=c=>[c.logradouro,c.numero,c.bairro,c.cidade&&c.estado?c.cidade+' - '+c.estado:c.cidade,c.cep&&'CEP '+c.cep].filter(Boolean).join(', ');
+async function cliente(id){
+ const {data:c}=await db.from('clientes').select('*').eq('id',id).single();
+ if(!c)toast('Cliente não encontrado',false); return c;
+}
+const marca=(f,m)=>[f,m].filter(Boolean).join(' ');
+window.gerarContratoCliente=async function(id){
+ const c=await cliente(id); if(!c)return; const end=endereco(c);
+ abrirForm('📝 Contrato — confira os dados',CONTRATO,{nome:c.nome,doc:c.cpf_cnpj,end,tel:c.telefone,email:c.email,uc:c.uc_geradora,local:end,
+  kwp:c.potencia_kwp,irr:5.9,nmod:c.qtd_modulos,modulo:marca(c.fabricante_modulos,c.modelo_modulos),ninv:c.qtd_inversores,inversor:marca(c.fabricante_inversor,c.modelo_inversor),data:hoje()},htmlContrato);
+};
+window.gerarReciboCliente=async function(id){
+ const c=await cliente(id); if(!c)return;
+ const n=new Date(), z=v=>String(v).padStart(2,'0');
+ abrirForm('🧾 Recibo — informe o que foi recebido',RECIBO,{numero:`C-${hoje().replace(/-/g,'')}-${z(n.getHours())}${z(n.getMinutes())}`,nome:c.nome,doc:c.cpf_cnpj,servico:'',data:hoje()},htmlRecibo);
+};
 window.gerarContrato=async function(id){
  const r=await carregar(id); if(!r)return; const {p,c,end,mod,inv}=r;
  abrirForm('📝 Contrato — confira os dados',CONTRATO,{nome:c.nome,doc:c.cpf_cnpj,end,tel:c.telefone,email:c.email,uc:c.uc_geradora,local:end,
