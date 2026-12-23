@@ -352,6 +352,7 @@ td.td-aviso{color:#ff6606;font-weight:600}
           <div class="form-group"><label>Forma de Pagamento</label>
             <select id="p-pgto">
               <option>À vista</option>
+              <option>Financiamento Solfácil</option>
               <option>Financiamento BNDES</option>
               <option>Financiamento Banco do Brasil</option>
               <option>Financiamento Santander</option>
@@ -1605,6 +1606,8 @@ function renderPropostas(lista) {
       <td>${mesLabel(p.criado_em)}</td>
       <td>
         <button class="btn btn-primary btn-sm" onclick="gerarProposta('${p.id}')" title="Gerar PDF">📄 PDF</button>
+        <button class="btn btn-secondary btn-sm" onclick="gerarContrato('${p.id}')" title="Contrato">📝</button>
+        <button class="btn btn-secondary btn-sm" onclick="gerarRecibo('${p.id}')" title="Recibo">🧾</button>
         ${p.clientes?.telefone ? `<button class="btn btn-sm" style="background:#25d366;color:#fff" onclick="enviarWhatsApp('${p.id}')" title="WhatsApp">💬</button>` : ''}
         <select class="btn btn-sm" style="padding:4px 6px" onchange="mudarStatus('${p.id}',this.value)">
           <option value="">Status</option>
@@ -3710,5 +3713,6 @@ function imprimirOS() {
 }
 
 </script>
+<script src="documentos.js"></script>
 </body>
 </html>
