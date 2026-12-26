@@ -196,6 +196,10 @@ td.td-aviso{color:#ff6606;font-weight:600}
       <svg class="nav-ic" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       Campanha WA
     </a>
+    <a onclick="ir('rateio')" id="nav-rateio">
+      <svg class="nav-ic" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      Rateio
+    </a>
   </nav>
   <div class="sair-btn">
     <button onclick="sair()">
@@ -542,6 +546,11 @@ td.td-aviso{color:#ff6606;font-weight:600}
         <div style="padding:14px 16px;font-weight:700">📅 Manutenções a vencer (próximos 60 dias) — por cidade</div>
         <div id="os-vencer" style="padding:0 16px 16px"></div>
       </div>
+    </div>
+
+    <!-- RATEIO -->
+    <div class="secao" id="sec-rateio">
+      <iframe id="frame-rateio" title="Simulador de rateio" data-src="rateio.html?v=1" style="width:100%;height:calc(100vh - 110px);min-height:700px;border:0;background:transparent"></iframe>
     </div>
 
     <!-- CAMPANHA WHATSAPP -->
@@ -955,6 +964,7 @@ const SENHA_ACESSO = 'tesla2026';
 // ============================================================
 const { createClient } = supabase;
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+window.db = db;
 
 // ============================================================
 // LOGIN
@@ -1230,7 +1240,7 @@ async function init() {
 // NAVEGAÇÃO
 // ============================================================
 let secaoAtual = 'dashboard';
-const titulos = {dashboard:'Dashboard',clientes:'Clientes',propostas:'Propostas','nova-proposta':'Nova Proposta',equipamentos:'Equipamentos',kits:'📦 Kits Prontos',simulador:'⚡ Simulador de String',campanha:'💬 Campanha WhatsApp',os:'🛠️ Ordens de Serviço'};
+const titulos = {dashboard:'Dashboard',clientes:'Clientes',propostas:'Propostas','nova-proposta':'Nova Proposta',equipamentos:'Equipamentos',kits:'📦 Kits Prontos',simulador:'⚡ Simulador de String',campanha:'💬 Campanha WhatsApp',os:'🛠️ Ordens de Serviço',rateio:'📊 Rateio de Usinas'};
 
 function ir(sec) {
   document.querySelectorAll('.secao').forEach(s => s.classList.remove('ativa'));
@@ -1240,6 +1250,7 @@ function ir(sec) {
   document.getElementById('titulo-secao').textContent = titulos[sec];
   secaoAtual = sec;
   if (sec === 'os' && typeof carregarOS === 'function') carregarOS();
+  if (sec === 'rateio') { const f = document.getElementById('frame-rateio'); if (!f.src) f.src = f.dataset.src; }
 }
 
 // ============================================================

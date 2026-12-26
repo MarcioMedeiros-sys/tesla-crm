@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de rateio</title>
+<style>
+/* Layout: faixa de indicadores no topo, gráficos em grade, ajustes embaixo em abas. */
+:root{--bg:#f3f5f2;--panel:#ffffff;--ink:#1c2420;--mute:#5f6b64;--line:#dde3de;--accent:#0f6b5c;--warn:#b7791f;--bad:#c0392b;--good:#2f855a;--field:#f7f9f7;--chip:#e6eee9;--font:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--panel:#1b2420;--ink:#e6ece8;--mute:#9aa8a0;--line:#2b3731;--accent:#47c2a8;--warn:#e0a947;--bad:#ef7a6c;--good:#6fcf97;--field:#151d19;--chip:#24312b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121815;--panel:#1b2420;--ink:#e6ece8;--mute:#9aa8a0;--line:#2b3731;--accent:#47c2a8;--warn:#e0a947;--bad:#ef7a6c;--good:#6fcf97;--field:#151d19;--chip:#24312b;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:transparent;color:var(--ink);font:400 15px/1.45 var(--font);padding:0 16px 48px}
+h1,h2,h3{text-wrap:balance;margin:0}
+.wrap{max-width:1180px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:22px 0 14px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;justify-content:space-between}
+header h1{font-size:1.45rem;font-weight:600}
+header p{margin:0;color:var(--mute);font-size:.9rem}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:12px 14px}
+.kpi.ok{border-left-color:var(--good)}.kpi.warn{border-left-color:var(--warn)}.kpi.bad{border-left-color:var(--bad)}
+.kpi .l{font-size:.78rem;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.kpi .v{font:500 1.6rem/1.2 var(--mono);font-variant-numeric:tabular-nums;margin-top:2px}
+.kpi .s{font-size:.82rem;color:var(--mute);margin-top:2px}
+.alerts{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.alert{background:var(--panel);border:1px solid var(--bad);color:var(--ink);border-radius:8px;padding:8px 12px;font-size:.88rem}
+.alert b{color:var(--bad)}
+</style>
+<div class="wrap">
+<header>
+  <h1>Simulador de rateio</h1>
+  <p>Usinas 01 e 02 · Dinarte Fernandes de Brito · jan a dez/2027 · saldos de 25/12/2026</p>
+</header>
+<div class="kpis" id="kpis"></div>
+<div class="alerts" id="alerts"></div>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 14px 10px;min-width:0}
+.card.wide{grid-column:1/-1}
+.card h2{font-size:1rem;font-weight:600}
+.card .sub{font-size:.8rem;color:var(--mute);margin:2px 0 10px}
+.chart{position:relative;height:300px}
+.chart.tall{height:340px}
+</style>
+<div class="grid">
+  <section class="card wide"><h2>Saldo de crédito por unidade</h2><p class="sub">kWh ao fim de cada mês. Abaixo de zero, a unidade passa a pagar energia. Toque na legenda para esconder uma unidade.</p><div class="chart tall"><canvas id="c-saldo" role="img" aria-label="Saldo de crédito por unidade, mês a mês"></canvas></div></section>
+  <section class="card"><h2>Cobertura em dez/27</h2><p class="sub">Meses de consumo líquido (depois da usina própria) que o saldo cobre. Unidades sem consumo líquido não aparecem. Vermelho: menos de 1. Âmbar: menos de 4.</p><div class="chart"><canvas id="c-cob" role="img" aria-label="Cobertura em meses por unidade"></canvas></div></section>
+  <section class="card"><h2>Oferta das usinas e demanda</h2><p class="sub">kWh por mês. Barras: excedente que as usinas repartem. Linha: consumo líquido das unidades depois das usinas próprias.</p><div class="chart"><canvas id="c-of" role="img" aria-label="Oferta das usinas contra demanda"></canvas></div></section>
+  <section class="card wide"><h2>Quem recebe de cada usina</h2><p class="sub">Percentual do rateio por fase. Fase A vale até o mês anterior ao início da fase B.</p><div class="chart"><canvas id="c-rat" role="img" aria-label="Percentual do rateio por usina e fase"></canvas></div></section>
+</div>
+
+<style>
+.tabs{display:flex;gap:6px;margin:22px 0 10px;flex-wrap:wrap}
+.tab{font:500 .9rem var(--font);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 14px;border-radius:999px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.tab:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.pane[hidden]{display:none}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:640px;font-variant-numeric:tabular-nums}
+th{font-size:.75rem;text-transform:uppercase;letter-spacing:.03em;color:var(--mute);text-align:right;padding:6px 6px;font-weight:500;white-space:normal}
+th:first-child,td:first-child{text-align:left}
+td{padding:4px 4px;border-top:1px solid var(--line);text-align:right;font-size:.9rem}
+td:first-child{font-weight:500;white-space:nowrap}
+td input,.ctl input[type=number],.ctl select{width:100%;max-width:110px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 7px;font:400 .9rem var(--mono);text-align:right}
+.ctl select{max-width:none;text-align:left;font-family:var(--font)}
+.sumrow td{font-weight:600;font-family:var(--mono)}
+.sumrow .bad{color:var(--bad)}.sumrow .good{color:var(--good)}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button.b{font:500 .85rem var(--font);border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:6px;padding:6px 10px;cursor:pointer}
+button.b:hover{border-color:var(--accent)}
+.ctlgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.ctl label{display:block;font-size:.85rem;color:var(--mute);margin-bottom:4px}
+.ctl output{font:500 .9rem var(--mono);margin-left:6px;color:var(--ink)}
+.ctl input[type=range]{width:100%;accent-color:var(--accent)}
+.note{font-size:.82rem;color:var(--mute);margin:10px 0 0}
+</style>
+<style>
+.regbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:20px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.regbar input{flex:1 1 220px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:400 .9rem var(--font)}
+button.b.pri{background:var(--accent);border-color:var(--accent);color:#fff;padding:8px 14px}
+.hrow{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.hrow:first-child{border-top:0}
+.hrow .t{font-weight:600}.hrow .m{font-size:.84rem;color:var(--mute)}
+.hrow .n{font:500 .85rem var(--mono)}
+.hmsg{font-size:.85rem;color:var(--mute);margin:8px 0 0}
+</style>
+<div class="regbar"><input id="hnota" type="text" maxlength="120" placeholder="Anotação (ex.: pedido de rateio enviado à Cosern, protocolo...)" aria-label="Anotação do registro"><button class="b pri" id="hsalvar">Registrar este rateio</button></div>
+<div class="tabs" role="tablist" aria-label="Ajustes">
+  <button class="tab" role="tab" id="t-rateio" aria-selected="true" aria-controls="p-rateio">Rateio</button>
+  <button class="tab" role="tab" id="t-uni" aria-selected="false" aria-controls="p-uni">Unidades</button>
+  <button class="tab" role="tab" id="t-usi" aria-selected="false" aria-controls="p-usi">Usinas</button>
+  <button class="tab" role="tab" id="t-his" aria-selected="false" aria-controls="p-his">Histórico</button>
+</div>
+<section class="pane" id="p-rateio" role="tabpanel" aria-labelledby="t-rateio"></section>
+<section class="pane" id="p-uni" role="tabpanel" aria-labelledby="t-uni" hidden></section>
+<section class="pane" id="p-usi" role="tabpanel" aria-labelledby="t-usi" hidden></section>
+<section class="pane" id="p-his" role="tabpanel" aria-labelledby="t-his" hidden></section>
+<p class="note">Limites: consumo médio sem sazonalidade, geração de 2026 repetida em 2027, sem vencimento de crédito (60 meses) e sem custo de injeção da GD2. As 54 placas da UG02 na 7547 (4.320 kWh/mês) são estimativa a 80 kWh por placa. Antes de protocolar, confira com o advogado o risco de refaturamento (REN 1.000, art. 323, I).</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const I1=[4528,3420,4101,4041,3519,3513,3099,3272,4306,4287,4592,3750], C1=[100,269,160,167,155,159,168,196,384,252,200,288];
+const I2=[7816,7180,7884,7608,6833,7232,6271,6634,8568,8099,8388,7481], C2=[392,287,289,365,327,267,239,221,437,214,237,646];
+const COLORS=['#0f6b5c','#c26a1b','#3b6fb6','#b0436b','#7a8f2a','#6c5aa8','#2a9cb0','#8a6d3b','#8c8c8c','#d1a21f'];
+const UN=[ // nome, consumo, minimo, saldo, ger1, ini1, ger2, ini2
+ ['7547 (Docas)',7595.8,100,12709,1600,1,4320,3],
+ ['6109',1200,30,3996.8,0,13,0,13],
+ ['0754',670,30,0,1000,2,0,13],
+ ['2893',650,30,0,0,13,0,13],
+ ['6527',150,30,0,0,13,0,13],
+ ['8822',350,100,8263.4,0,13,0,13],
+ ['1115',350,100,15603.1,0,13,0,13],
+ ['9688',380,100,12502.6,0,13,0,13],
+ ['6259',100,100,13512,0,13,0,13],
+ ['Coringa',30,30,0,0,13,0,13]];
+const N=UN.length;
+const PRESET_B={ // % UG01 fase B
+ equilibrado:[25,34,0,24,4,0,0,0,0,13],
+ rascunho1:[38,32,0,17,3,0,0,0,0,10]};
+function defaults(){return{
+ un:UN.map(u=>({n:u[0],cons:u[1],min:u[2],saldo:u[3],g1:u[4],i1:u[5],g2:u[6],i2:u[7]})),
+ pA1:[60,40,0,0,0,0,0,0,0,0], pA2:[76,0,10,10,4,0,0,0,0,0],
+ pB1:PRESET_B.equilibrado.slice(), pB2:new Array(N).fill(0),
+ bIni:3, ug2Ate:2, f1:100, f2:100, tab:'p-rateio'};}
+let S=defaults();
+
+function sim(s){
+  const saldo=[],need=[],net12=[],av1=[],av2=[];
+  for(let m=0;m<12;m++){
+    av1.push((I1[m]-C1[m])*s.f1/100);
+    av2.push(m+1<=s.ug2Ate?(I2[m]-C2[m])*s.f2/100:0);
+  }
+  let dem=new Array(12).fill(0);
+  s.un.forEach((u,i)=>{
+    const net=Math.max(0,u.cons-u.min); need.push(net);
+    net12.push(Math.max(0,net-((12>=u.i1?u.g1:0)+(12>=u.i2?u.g2:0))));
+    let prev=u.saldo, row=[];
+    for(let m=0;m<12;m++){
+      const faseA=(m+1)<s.bIni;
+      const p1=(faseA?s.pA1[i]:s.pB1[i])/100, p2=(faseA?s.pA2[i]:s.pB2[i])/100;
+      const og=((m+1)>=u.i1?u.g1:0)+((m+1)>=u.i2?u.g2:0);
+      prev=prev+p1*av1[m]+p2*av2[m]+og-net; row.push(prev);
+      if(i<N-1) dem[m]+=Math.max(0,net-og);
+    }
+    saldo.push(row);
+  });
+  return{saldo,need,net12,av1,av2,dem};
+}
+const fmt=(x,d=0)=>x.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+let charts={};
+function mkChart(id,cfg){charts[id]=new Chart(document.getElementById(id),cfg)}
+function base(){const t=css('--mute'),g=css('--line');return{
+  responsive:true,maintainAspectRatio:false,animation:false,
+  plugins:{legend:{labels:{color:css('--ink'),boxWidth:12,font:{size:12}}}},
+  scales:{x:{ticks:{color:t},grid:{color:g}},y:{ticks:{color:t,callback:v=>fmt(v)},grid:{color:g}}}}}
+function buildCharts(){
+  Object.values(charts).forEach(c=>c.destroy()); charts={};
+  const b=base();
+  mkChart('c-saldo',{type:'line',data:{labels:['25/12',...MES.map(m=>m+'/27')],datasets:[]},options:{...b,interaction:{mode:'nearest',intersect:false},
+    plugins:{...b.plugins,tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.parsed.y)} kWh`}}}}});
+  mkChart('c-cob',{type:'bar',data:{labels:[],datasets:[{data:[],backgroundColor:[]}]},options:{...b,indexAxis:'y',
+    plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${fmt(c.parsed.x,1)} meses`}}},
+    scales:{x:{ticks:{color:css('--mute')},grid:{color:css('--line')},title:{display:true,text:'meses de consumo líquido',color:css('--mute')}},y:{ticks:{color:css('--ink')},grid:{display:false}}}}});
+  mkChart('c-of',{type:'bar',data:{labels:MES.map(m=>m+'/27'),datasets:[]},options:{...b,plugins:{...b.plugins,tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.parsed.y)} kWh`}}},
+    scales:{x:{stacked:true,ticks:{color:css('--mute')},grid:{color:css('--line')}},y:{stacked:true,ticks:{color:css('--mute'),callback:v=>fmt(v)},grid:{color:css('--line')}}}}});
+  mkChart('c-rat',{type:'bar',data:{labels:['UG01 fase A','UG01 fase B','UG02 fase A'],datasets:[]},options:{...b,indexAxis:'y',
+    plugins:{...b.plugins,tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.parsed.x)}%`}}},
+    scales:{x:{stacked:true,max:100,ticks:{color:css('--mute'),callback:v=>v+'%'},grid:{color:css('--line')}},y:{stacked:true,ticks:{color:css('--ink')},grid:{display:false}}}}});
+}
+function update(){
+  const r=sim(S);
+  // saldo
+  const c=charts['c-saldo'];
+  const hid=c.data.datasets.map((_,i)=>!c.isDatasetVisible(i));
+  c.data.datasets=S.un.map((u,i)=>({label:u.n,data:[u.saldo,...r.saldo[i]],borderColor:COLORS[i],backgroundColor:COLORS[i],borderWidth:i===0?2.5:1.8,pointRadius:0,pointHoverRadius:4,tension:.15,hidden:hid[i]||false}));
+  c.update();
+  // cobertura
+  const rows=S.un.map((u,i)=>({n:u.n,v:r.net12[i]>0?r.saldo[i][11]/r.net12[i]:null})).filter(x=>x.v!==null);
+  const cb=charts['c-cob']; cb.data.labels=rows.map(x=>x.n);
+  cb.data.datasets[0].data=rows.map(x=>Math.max(x.v,0)); cb.data.datasets[0].backgroundColor=rows.map(x=>x.v<1?css('--bad'):x.v<4?css('--warn'):css('--good')); cb.update();
+  // oferta x demanda
+  const o=charts['c-of'];
+  o.data.datasets=[{type:'bar',label:'UG01 disponível',data:r.av1,backgroundColor:css('--accent'),stack:'s'},
+    {type:'bar',label:'UG02 disponível',data:r.av2,backgroundColor:'#c26a1b',stack:'s'},
+    {type:'line',label:'Demanda líquida',data:r.dem,borderColor:css('--ink'),backgroundColor:css('--ink'),borderWidth:2,pointRadius:2,stack:'d'}]; o.update();
+  // rateio
+  const rt=charts['c-rat'];
+  rt.data.datasets=S.un.map((u,i)=>({label:u.n,data:[S.pA1[i],S.pB1[i],S.pA2[i]],backgroundColor:COLORS[i]})); rt.update();
+  kpis(r); alerts(r); sums();
+}
+function kpis(r){
+  const neg=[];let minV=Infinity,minN='';
+  r.saldo.forEach((row,i)=>{const mn=Math.min(...row);if(mn<0)neg.push(S.un[i].n);if(i<N-1&&mn<minV){minV=mn;minN=S.un[i].n}});
+  const sup=r.av1.reduce((a,b)=>a+b,0)/12+r.av2.reduce((a,b)=>a+b,0)/12, dem=r.dem.reduce((a,b)=>a+b,0)/12;
+  const cobs=S.un.map((u,i)=>r.net12[i]>0&&i<N-1?r.saldo[i][11]/r.net12[i]:null).filter(x=>x!==null);
+  const minC=Math.min(...cobs);
+  const K=[
+   {c:neg.length?'bad':'ok',l:'Unidades que ficam negativas',v:neg.length,s:neg.length?neg.join(', '):'Nenhuma em 2027'},
+   {c:minV<0?'bad':minV<1000?'warn':'ok',l:'Menor saldo do ano',v:fmt(minV)+' kWh',s:minN},
+   {c:minC<1?'bad':minC<4?'warn':'ok',l:'Menor cobertura em dez/27',v:fmt(minC,1)+' meses',s:'consumo líquido depois da usina própria'},
+   {c:sup>=dem?'ok':'warn',l:'Oferta média × demanda',v:fmt(sup)+' / '+fmt(dem),s:'kWh por mês, usinas × unidades'}];
+  document.getElementById('kpis').innerHTML=K.map(k=>`<div class="kpi ${k.c}"><div class="l">${k.l}</div><div class="v">${k.v}</div><div class="s">${k.s}</div></div>`).join('');
+}
+function sumCol(a){return a.reduce((x,y)=>x+(+y||0),0)}
+function alerts(r){
+  const A=[];
+  const chk=(a,nm,ativa)=>{const s=sumCol(a);if(ativa&&Math.abs(s-100)>0.01)A.push(`<b>${nm}</b> soma ${fmt(s,1)}%, deveria somar 100%.`)};
+  chk(S.pA1,'UG01 fase A',true);chk(S.pA2,'UG02 fase A',S.ug2Ate>=1);chk(S.pB1,'UG01 fase B',S.bIni<=12);
+  if(S.ug2Ate<S.bIni-1) A.push(`A UG02 para de ratear antes do fim da fase A: nos meses sem UG02 a fatia dela não chega a ninguém.`);
+  document.getElementById('alerts').innerHTML=A.map(a=>`<div class="alert">${a}</div>`).join('');
+}
+function sums(){
+  [['sA1',S.pA1],['sA2',S.pA2],['sB1',S.pB1],['sB2',S.pB2]].forEach(([id,a])=>{
+    const e=document.getElementById(id); if(!e)return; const s=sumCol(a);
+    const zero=(id==='sB2')&&s===0; e.textContent=fmt(s,1)+'%'; e.className=(Math.abs(s-100)<0.01||zero)?'good':'bad';});
+}
+const mesOpts=(sel,ini)=>Array.from({length:ini},(_,i)=>`<option value="${i+1}" ${sel===i+1?'selected':''}>${MES[i]}/27</option>`).join('');
+function paneRateio(){
+  const p=document.getElementById('p-rateio');
+  const mo=`<option value="13">não em 2027</option>`;
+  p.innerHTML=`<div class="ctlgrid ctl" style="margin-bottom:14px">
+    <div><label for="bIni">A fase B começa em</label><select id="bIni">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${S.bIni===i+1?'selected':''}>${MES[i]}/27</option>`).join('')}</select></div>
+    <div><label for="ug2Ate">A UG02 rateia até</label><select id="ug2Ate"><option value="0" ${S.ug2Ate===0?'selected':''}>já não rateia</option>${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${S.ug2Ate===i+1?'selected':''}>${MES[i]}/27</option>`).join('')}</select></div></div>
+  <div class="tw"><table><thead><tr><th>Unidade</th><th>Fase A<br>% UG01</th><th>Fase A<br>% UG02</th><th>Fase B<br>% UG01</th><th>Fase B<br>% UG02</th></tr></thead><tbody>
+  ${S.un.map((u,i)=>`<tr><td>${u.n}</td>${[['pA1',i],['pA2',i],['pB1',i],['pB2',i]].map(([k,j])=>`<td><input type="number" id="${k}-${j}" min="0" max="100" step="0.5" value="${S[k][j]}"></td>`).join('')}</tr>`).join('')}
+  <tr class="sumrow"><td>Soma</td><td id="sA1"></td><td id="sA2"></td><td id="sB1"></td><td id="sB2"></td></tr></tbody></table></div>
+  <div class="btnrow"><button class="b" data-norm="pA1">Ajustar UG01 A a 100%</button><button class="b" data-norm="pA2">Ajustar UG02 A a 100%</button><button class="b" data-norm="pB1">Ajustar UG01 B a 100%</button>
+  <button class="b" data-preset="equilibrado">Fase B: 7547 25 · 6109 34 · 2893 24 · 6527 4 · coringa 13</button><button class="b" data-preset="rascunho1">Fase B: 7547 38 · 6109 32 · 2893 17 · 6527 3 · coringa 10</button><button class="b" data-reset="1">Restaurar tudo</button></div>
+  <p class="note">A fase A é o que vale agora. A fase B começa quando a UG02 para de ratear. Cada coluna precisa somar 100%.</p>`;
+}
+function paneUni(){
+  document.getElementById('p-uni').innerHTML=`<div class="tw"><table><thead><tr><th>Unidade</th><th>Consumo médio<br>kWh/mês</th><th>Mínimo<br>kWh</th><th>Saldo 25/12<br>kWh</th><th>Usina própria 1<br>kWh/mês</th><th>Início 1<br>mês (13 = não)</th><th>Usina própria 2<br>kWh/mês</th><th>Início 2<br>mês (13 = não)</th></tr></thead><tbody>
+  ${S.un.map((u,i)=>`<tr><td>${u.n}</td>${['cons','min','saldo','g1','i1','g2','i2'].map(k=>`<td><input type="number" id="u-${k}-${i}" step="${k[0]==='i'?1:10}" value="${u[k]}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <p class="note">Mês 1 = jan/27. Usina própria soma ao saldo; o que passar do consumo vira crédito. A 7547 usa 7.596 kWh da planilha: você disse que caiu perto de 5.000, mude aqui para testar.</p>`;
+}
+function paneUsi(){
+  document.getElementById('p-usi').innerHTML=`<div class="ctlgrid ctl">
+   <div><label for="f1">Geração da UG01 <output id="o1">${S.f1}%</output></label><input type="range" id="f1" min="40" max="130" step="5" value="${S.f1}"></div>
+   <div><label for="f2">Geração da UG02 <output id="o2">${S.f2}%</output></label><input type="range" id="f2" min="40" max="130" step="5" value="${S.f2}"></div></div>
+   <p class="note">100% repete o perfil de 2026 (média de ${fmt(I1.reduce((a,b,i)=>a+b-C1[i],0)/12)} kWh por mês de excedente na UG01 e ${fmt(I2.reduce((a,b,i)=>a+b-C2[i],0)/12)} na UG02). Use menos de 100% para testar um ano de geração mais fraco.</p>`;
+}
+function bind(){
+  document.getElementById('p-rateio').onclick=e=>{
+    const t=e.target.closest('button'); if(!t)return;
+    if(t.dataset.norm){const a=S[t.dataset.norm],s=sumCol(a);if(s>0){const f=a.map(x=>Math.round(x*1000/s)/10);const d=100-sumCol(f);f[f.indexOf(Math.max(...f))]+=d;S[t.dataset.norm]=f.map(x=>Math.round(x*10)/10)}paneRateio();update();save()}
+    if(t.dataset.preset){S.pB1=PRESET_B[t.dataset.preset].slice();paneRateio();update();save()}
+    if(t.dataset.reset){S=defaults();renderAll();save()}};
+  document.getElementById('p-rateio').oninput=e=>{
+    const id=e.target.id,m=id.match(/^(p[AB][12])-(\d+)$/);
+    if(m){S[m[1]][+m[2]]=+e.target.value||0;update();save()}};
+  document.getElementById('p-rateio').onchange=e=>{
+    if(e.target.id==='bIni'||e.target.id==='ug2Ate'){S[e.target.id]=+e.target.value;update();save()}};
+  document.getElementById('p-uni').oninput=e=>{
+    const m=e.target.id.match(/^u-(\w+)-(\d+)$/); if(m){S.un[+m[2]][m[1]]=+e.target.value||0;update();save()}};
+  document.getElementById('p-usi').oninput=e=>{
+    if(e.target.id==='f1'||e.target.id==='f2'){S[e.target.id]=+e.target.value;document.getElementById(e.target.id==='f1'?'o1':'o2').textContent=e.target.value+'%';update();save()}};
+  document.getElementById('hsalvar').onclick=registrar;
+  document.getElementById('p-his').onclick=async e=>{
+    const t=e.target.closest('button');if(!t)return;
+    if(t.dataset.load!==undefined){const h=HIST[+t.dataset.load];S=Object.assign(defaults(),JSON.parse(JSON.stringify(h.estado)),{tab:'p-rateio'});renderAll();save()}
+    if(t.dataset.del!==undefined){const h=HIST[+t.dataset.del];if(!confirm('Excluir este registro?'))return;
+      const c=dbc();let ok=false;if(HSRC==='nuvem'&&c){try{const {error}=await c.from('rateio_historico').delete().eq('id',h.id);ok=!error}catch(x){}}
+      if(!ok){gravarLocal(lerLocal().filter(x=>x.id!==h.id))}await carregarHist()}};
+  document.querySelector('.tabs').onclick=e=>{const t=e.target.closest('.tab');if(!t)return;showTab(t.id.replace('t-','p-'));S.tab=t.id.replace('t-','p-');save()};
+}
+function showTab(pid){
+  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',String(t.id==='t-'+pid.slice(2))));
+  document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!==pid);
+}
+function renderAll(){paneRateio();paneUni();paneUsi();paneHis();showTab(S.tab||'p-rateio');update()}
+/* ===== Histórico: grava no Supabase (tabela rateio_historico); se a tabela não existir, guarda neste aparelho ===== */
+let HIST=[],HSRC='local';
+const dbc=()=>{try{return parent.db||null}catch(e){return null}};
+function lerLocal(){try{return JSON.parse(localStorage.getItem('tesla_rateio_hist')||'[]')}catch(e){return[]}}
+function gravarLocal(a){try{localStorage.setItem('tesla_rateio_hist',JSON.stringify(a))}catch(e){}}
+async function carregarHist(){
+  const c=dbc();
+  if(c){try{const {data,error}=await c.from('rateio_historico').select('*').order('criado_em',{ascending:false}).limit(200);
+    if(!error){HSRC='nuvem';HIST=data;paneHis();return}}catch(e){}}
+  HSRC='local';HIST=lerLocal();paneHis();
+}
+function resumo(){
+  const r=sim(S),neg=[];let minV=Infinity,minN='';
+  r.saldo.forEach((row,i)=>{const mn=Math.min(...row);if(mn<0)neg.push(S.un[i].n);if(i<N-1&&mn<minV){minV=mn;minN=S.un[i].n}});
+  const cobs=S.un.map((u,i)=>r.net12[i]>0&&i<N-1?r.saldo[i][11]/r.net12[i]:null).filter(x=>x!==null);
+  return{negativas:neg,menorSaldo:Math.round(minV),menorUn:minN,menorCob:+Math.min(...cobs).toFixed(1),
+    saldoDez:S.un.map((u,i)=>[u.n,Math.round(r.saldo[i][11])])};
+}
+async function registrar(){
+  const nota=document.getElementById('hnota').value.trim();
+  const reg={criado_em:new Date().toISOString(),nota,estado:JSON.parse(JSON.stringify(S)),resumo:resumo()};
+  const c=dbc();let ok=false;
+  if(c){try{const {error}=await c.from('rateio_historico').insert(reg);ok=!error}catch(e){}}
+  if(!ok){const a=lerLocal();a.unshift(Object.assign({id:'l'+Date.now()},reg));gravarLocal(a)}
+  document.getElementById('hnota').value='';
+  await carregarHist();showTab('p-his');S.tab='p-his';save();
+  document.getElementById('hmsg').textContent=ok?'Registrado na nuvem.':'Registrado somente neste aparelho (tabela rateio_historico ainda não existe no Supabase).';
+}
+function pctTxt(a){return S.un.map((u,i)=>a[i]>0?`${u.n} ${a[i]}%`:'').filter(Boolean).join(' · ')}
+function paneHis(){
+  const p=document.getElementById('p-his');if(!p)return;
+  const f=d=>new Date(d).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Fortaleza'});
+  p.innerHTML=(HIST.length?HIST.map((h,k)=>{const e=h.estado,rs=h.resumo||{};
+    const pc=a=>e.un.map((u,i)=>a[i]>0?`${u.n} ${a[i]}%`:'').filter(Boolean).join(' · ');
+    return `<div class="hrow"><div class="t">${f(h.criado_em)}${h.nota?' — '+h.nota.replace(/</g,'&lt;'):''}</div>
+    <div class="m"><b>UG01 fase A:</b> ${pc(e.pA1)}<br><b>UG02 fase A:</b> ${pc(e.pA2)}<br><b>UG01 fase B (a partir de ${MES[e.bIni-1]||'—'}/27):</b> ${pc(e.pB1)}</div>
+    <div class="n">Negativas: ${rs.negativas&&rs.negativas.length?rs.negativas.join(', '):'nenhuma'} · menor saldo ${fmt(rs.menorSaldo||0)} kWh (${rs.menorUn||''}) · cobertura mín. dez/27 ${fmt(rs.menorCob||0,1)} meses</div>
+    <div class="btnrow" style="margin-top:4px"><button class="b" data-load="${k}">Carregar no simulador</button><button class="b" data-del="${k}">Excluir</button></div></div>`}).join('')
+   :'<p class="note">Nenhum registro ainda. Ajuste o rateio e toque em "Registrar este rateio".</p>')
+   +`<p class="hmsg" id="hmsg">Salvo em: ${HSRC==='nuvem'?'nuvem (Supabase), igual em todos os aparelhos.':'este aparelho apenas. Para guardar na nuvem, falta criar a tabela rateio_historico no Supabase.'}</p>`;
+}
+function save(){try{localStorage.setItem('tesla_rateio_v1',JSON.stringify({S}))}catch(e){}}
+function start(d){
+  if(d&&d.S&&d.S.un&&d.S.un.length===N) S=Object.assign(defaults(),d.S);
+  buildCharts();renderAll();bind();save();
+  try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{buildCharts();update()})}catch(e){}
+}
+let saved={};try{saved=JSON.parse(localStorage.getItem('tesla_rateio_v1')||'{}')}catch(e){}
+start(saved);carregarHist();
+</script>
+</body>
+</html>
